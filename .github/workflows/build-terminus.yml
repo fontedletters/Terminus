@@ -1,0 +1,53 @@
+name: Build Terminus
+
+on:
+  workflow_dispatch:
+    inputs:
+      scheme:
+        description: "Xcode scheme name from xcodebuild -list"
+        required: true
+        default: "Terminus"
+      configuration:
+        description: "Build configuration"
+        required: true
+        default: "Debug"
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: List project schemes and targets
+        run: xcodebuild -list -project Terminus.xcodeproj
+
+      - name: Build for arm64e iOS
+        run: |
+          xcodebuild \
+            -project Terminus.xcodeproj \
+            -scheme "${{ inputs.scheme }}" \
+            -configuration "${{ inputs.configuration }}" \
+            -sdk iphoneos \
+            ARCHS=arm64e \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            SYMROOT="$RUNNER_TEMP/build" \
+            build
+
+      - name: Package .app artifact
+        run: |
+          mkdir -p "$RUNNER_TEMP/package"
+          find "$RUNNER_TEMP/build" -name "*.app" -maxdepth 4 -exec cp -R {} "$RUNNER_TEMP/package/" \;
+          ls -la "$RUNNER_TEMP/package"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminus-${{ inputs.scheme }}-${{ inputs.configuration }}
+          path: |
+            ${{ runner.temp }}/build/${{ inputs.configuration }}-iphoneos/
+            ${{ runner.temp }}/package/
+          if-no-files-found: warn
